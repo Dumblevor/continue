@@ -49,6 +49,26 @@ npm run dev
 For a single-process deployment: `cd client && npm run build`, then `npm start`
 in `server/` also serves the built UI on port 4000.
 
+## Deploying (Netlify + Render)
+
+The repo ships deploy configs for a free-tier split deployment:
+
+**API on Render** — [dashboard.render.com](https://dashboard.render.com) →
+*New + → Blueprint* → connect this repo/branch. `render.yaml` creates the
+`ib-nap-tax-api` web service (root `server/`, health check `/api/health`).
+Optionally set `MONGODB_URI` (free MongoDB Atlas cluster) — without it,
+reports live in memory and disappear when the free instance sleeps.
+
+**Client on Netlify** — [app.netlify.com](https://app.netlify.com) →
+*Add new site → Import an existing project* → pick the same repo/branch.
+`netlify.toml` sets base `client/`, build `npm run build`, publish `dist`,
+and proxies `/api/*` to `https://ib-nap-tax-api.onrender.com`. If Render
+assigned a different URL, update the redirect in `netlify.toml` (or set the
+`VITE_API_BASE` build env var to the Render URL instead).
+
+Free Render instances cold-start in ~30 s after idling — the first upload of
+the day may be slow.
+
 ## Getting the CSV from Interactive Brokers
 
 Client Portal → **Performance & Reports → Statements → Activity**, period

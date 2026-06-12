@@ -2,8 +2,12 @@ import React, { useState } from "react";
 
 const BGN_PER_EUR = 1.95583;
 
+// Same-origin by default (Netlify proxies /api to Render); set VITE_API_BASE
+// to call the Render service directly instead.
+const API_BASE = import.meta.env.VITE_API_BASE || "";
+
 async function api(url, options) {
-  const res = await fetch(url, options);
+  const res = await fetch(API_BASE + url, options);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
   return body;
@@ -137,7 +141,7 @@ function Report({ result, busy, onToggleExempt }) {
           </div>
         </div>
         <p className="footnote">{report.currencyNote}</p>
-        <a className="button" href={`/api/reports/${result.id}/export.csv`}>
+        <a className="button" href={`${API_BASE}/api/reports/${result.id}/export.csv`}>
           Download CSV for НАП
         </a>
       </div>
