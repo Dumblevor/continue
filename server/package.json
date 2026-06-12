@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
   "description": "Parse Interactive Brokers activity statements and prepare Bulgarian NAP annual tax declaration figures",
   "scripts": {
     "start": "node src/index.js",

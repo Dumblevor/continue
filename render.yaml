@@ -1,0 +1,16 @@
+# Render Blueprint — deploy the Express API with "New + → Blueprint".
+# The free instance sleeps after ~15 min of inactivity; first request
+# afterwards takes ~30s. Reports live in memory unless MONGODB_URI is set
+# (e.g. a free MongoDB Atlas cluster), so they vanish on every sleep/restart.
+services:
+  - type: web
+    name: ib-nap-tax-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: MONGODB_URI
+        value: "" # optional: paste a MongoDB Atlas URI to persist reports

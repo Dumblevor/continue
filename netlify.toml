@@ -1,0 +1,21 @@
+# Netlify — deploys the React client from client/ and proxies /api to Render.
+[build]
+  base = "client"
+  command = "npm run build"
+  publish = "dist"
+
+# Proxy API calls to the Render service so the client needs no CORS setup.
+# IMPORTANT: if Render assigned your service a different URL (it adds a
+# suffix when the name is taken), update it here — or skip the proxy and set
+# VITE_API_BASE=https://<your-service>.onrender.com as a Netlify build env var.
+[[redirects]]
+  from = "/api/*"
+  to = "https://ib-nap-tax-api.onrender.com/api/:splat"
+  status = 200
+  force = true
+
+# SPA fallback
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
