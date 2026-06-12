@@ -11,8 +11,14 @@
  *    ал. 1) with ordinary foreign tax credit capped at the Bulgarian tax.
  *  - Приложение № 8 also lists open foreign securities positions
  *    (held through the foreign broker) for the disclosure part.
+ *
+ * Currency: Bulgaria adopted the euro on 1 January 2026. Declarations
+ * filed from 2026 onwards (i.e. for income year 2025 and later) are in
+ * EUR; earlier tax years were declared in BGN. The engine computes in
+ * EUR and the report states which unit to file in.
  */
 import { computeRealized, round2 } from "./costBasis.js";
+import { BGN_PER_EUR } from "./rates.js";
 
 /**
  * IBKR "Listing Exch" codes that are EU/EEA regulated markets, used only to
@@ -39,23 +45,27 @@ export function suggestExemptSymbols(instruments) {
 
 /**
  * @param {object} parsed output of parseActivityStatement()
- * @param {object} options { taxYear, exemptSymbols: {SYM: true}, getRateBGN }
+ * @param {object} options { taxYear, exemptSymbols: {SYM: true}, getRateEUR }
  */
-export function buildNapReport(parsed, { taxYear, exemptSymbols = {}, getRateBGN }) {
+export function buildNapReport(parsed, { taxYear, exemptSymbols = {}, getRateEUR }) {
   const inYear = (d) => d.startsWith(String(taxYear));
   const warnings = [...parsed.warnings];
+
+  // Declarations for income year 2025 are filed in 2026, after the euro
+  // changeover, so they are already in EUR; 2024 and earlier were in BGN.
+  const reportingCurrency = taxYear >= 2025 ? "EUR" : "BGN";
 
   // --- Приложение 5: realized gains/losses --------------------------------
   // The average cost must be built from ALL trades (also prior years if the
   // statement covers them), but only disposals inside the tax year count.
-  const { realized, openPositions } = computeRealized(parsed.trades, getRateBGN);
+  const { realized, openPositions } = computeRealized(parsed.trades, getRateEUR);
   const realizedInYear = realized.filter((r) => inYear(r.date));
 
   const taxable = realizedInYear.filter((r) => !exemptSymbols[r.symbol]);
   const exempt = realizedInYear.filter((r) => exemptSymbols[r.symbol]);
 
-  const sumProfits = round2(taxable.filter((r) => r.resultBGN > 0).reduce((s, r) => s + r.resultBGN, 0));
-  const sumLosses = round2(taxable.filter((r) => r.resultBGN < 0).reduce((s, r) => s - r.resultBGN, 0));
+  const sumProfits = round2(taxable.filter((r) => r.resultEUR > 0).reduce((s, r) => s + r.resultEUR, 0));
+  const sumLosses = round2(taxable.filter((r) => r.resultEUR < 0).reduce((s, r) => s - r.resultEUR, 0));
   const netResult = round2(sumProfits - sumLosses);
   const taxBase = Math.max(0, netResult); // a net loss is not carried forward under ЗДДФЛ
   const capitalGainsTax = round2(taxBase * 0.1);
@@ -73,69 +83,70 @@ export function buildNapReport(parsed, { taxYear, exemptSymbols = {}, getRateBGN
   const byKey = new Map();
   for (const d of dividendsInYear) {
     const key = d.isin || d.description;
-    const rate = getRateBGN(d.currency, d.date);
+    const rate = getRateEUR(d.currency, d.date);
     const cur = byKey.get(key) || {
       symbol: d.symbol,
       isin: d.isin,
       country: d.country,
-      grossBGN: 0,
-      withheldBGN: 0,
+      grossEUR: 0,
+      withheldEUR: 0,
     };
-    cur.grossBGN += d.amount * rate;
+    cur.grossEUR += d.amount * rate;
     byKey.set(key, cur);
   }
   for (const w of whtInYear) {
     const key = w.isin || w.description;
-    const rate = getRateBGN(w.currency, w.date);
+    const rate = getRateEUR(w.currency, w.date);
     const cur = byKey.get(key);
     if (cur) {
-      cur.withheldBGN += Math.abs(w.amount) * rate; // IBKR reports it negative
+      cur.withheldEUR += Math.abs(w.amount) * rate; // IBKR reports it negative
     } else {
       warnings.push(`Withholding tax row without a matching dividend: ${w.description}`);
     }
   }
 
   const dividendRows = [...byKey.values()].map((d) => {
-    const grossBGN = round2(d.grossBGN);
-    const withheldBGN = round2(d.withheldBGN);
-    const bgTax = round2(grossBGN * 0.05);
-    const credit = Math.min(withheldBGN, bgTax); // ordinary credit, capped (чл. 76)
+    const grossEUR = round2(d.grossEUR);
+    const withheldEUR = round2(d.withheldEUR);
+    const bgTax = round2(grossEUR * 0.05);
+    const credit = Math.min(withheldEUR, bgTax); // ordinary credit, capped (чл. 76)
     return {
       ...d,
-      grossBGN,
-      withheldBGN,
-      bgTax,
-      creditBGN: round2(credit),
-      taxDueBGN: round2(bgTax - credit),
+      grossEUR,
+      withheldEUR,
+      bgTaxEUR: bgTax,
+      creditEUR: round2(credit),
+      taxDueEUR: round2(bgTax - credit),
     };
   });
   const dividendTotals = {
-    grossBGN: round2(dividendRows.reduce((s, r) => s + r.grossBGN, 0)),
-    withheldBGN: round2(dividendRows.reduce((s, r) => s + r.withheldBGN, 0)),
-    bgTax: round2(dividendRows.reduce((s, r) => s + r.bgTax, 0)),
-    creditBGN: round2(dividendRows.reduce((s, r) => s + r.creditBGN, 0)),
-    taxDueBGN: round2(dividendRows.reduce((s, r) => s + r.taxDueBGN, 0)),
+    grossEUR: round2(dividendRows.reduce((s, r) => s + r.grossEUR, 0)),
+    withheldEUR: round2(dividendRows.reduce((s, r) => s + r.withheldEUR, 0)),
+    bgTaxEUR: round2(dividendRows.reduce((s, r) => s + r.bgTaxEUR, 0)),
+    creditEUR: round2(dividendRows.reduce((s, r) => s + r.creditEUR, 0)),
+    taxDueEUR: round2(dividendRows.reduce((s, r) => s + r.taxDueEUR, 0)),
   };
 
-  const totalTaxDue = round2(capitalGainsTax + dividendTotals.taxDueBGN);
+  const totalTaxDue = round2(capitalGainsTax + dividendTotals.taxDueEUR);
 
   return {
     taxYear,
+    reportingCurrency,
     currencyNote:
-      taxYear >= 2026
-        ? "Bulgaria adopted the euro on 1 Jan 2026 — declare these amounts in EUR (BGN / 1.95583)."
-        : "Amounts are in BGN, as required for tax years up to 2025.",
+      reportingCurrency === "EUR"
+        ? `Bulgaria adopted the euro on 1 January 2026 — the declaration for income year ${taxYear} is filed after the changeover, so declare these amounts in EUR.`
+        : `Tax year ${taxYear} was declared in BGN — multiply the EUR figures by the fixed rate ${BGN_PER_EUR} (shown converted in the export).`,
     annex5: {
       code: 508,
       description:
         "Приложение № 5, Таблица 2, код 508 — доходи от продажба на финансови активи",
-      sumProfitsBGN: sumProfits,
-      sumLossesBGN: sumLosses,
-      netResultBGN: netResult,
-      taxBaseBGN: taxBase,
-      taxDueBGN: capitalGainsTax,
+      sumProfitsEUR: sumProfits,
+      sumLossesEUR: sumLosses,
+      netResultEUR: netResult,
+      taxBaseEUR: taxBase,
+      taxDueEUR: capitalGainsTax,
       taxableDisposals: realizedInYear.map((r) => ({ ...r, exempt: !!exemptSymbols[r.symbol] })),
-      exemptNetResultBGN: round2(exempt.reduce((s, r) => s + r.resultBGN, 0)),
+      exemptNetResultEUR: round2(exempt.reduce((s, r) => s + r.resultEUR, 0)),
     },
     annex8: {
       description:
@@ -144,8 +155,8 @@ export function buildNapReport(parsed, { taxYear, exemptSymbols = {}, getRateBGN
       totals: dividendTotals,
       openForeignPositions: openPositions,
     },
-    totalTaxDueBGN: totalTaxDue,
-    totalTaxDueEUR: round2(totalTaxDue / 1.95583),
+    totalTaxDueEUR: totalTaxDue,
+    totalTaxDueBGN: round2(totalTaxDue * BGN_PER_EUR),
     warnings,
   };
 }

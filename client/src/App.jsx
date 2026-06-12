@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 
-const fmt = (n) =>
-  new Intl.NumberFormat("bg-BG", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n ?? 0);
+const BGN_PER_EUR = 1.95583;
 
 async function api(url, options) {
   const res = await fetch(url, options);
@@ -56,7 +55,8 @@ export default function App() {
       <h1>IBKR → НАП: годишна данъчна декларация</h1>
       <p className="subtitle">
         Upload your Interactive Brokers Activity Statement (CSV) and get the figures for the annual
-        tax return (чл. 50 ЗДДФЛ) — Приложение 5 (код 508) and Приложение 8.
+        tax return (чл. 50 ЗДДФЛ) — Приложение 5 (код 508) and Приложение 8. Amounts are in euro
+        (Bulgaria adopted it on 1 January 2026); pre-2025 tax years are shown in BGN automatically.
       </p>
 
       <form className="card" onSubmit={upload}>
@@ -84,9 +84,9 @@ export default function App() {
 
       <p className="footnote">
         ⚠️ This tool is an MVP and not tax advice. Acquisition cost uses the weighted-average method
-        (чл. 33, ал. 6, т. 4 ЗДДФЛ); FX conversion uses the BNB/ECB rate for each transaction date
-        (чл. 10, ал. 3). Verify the чл. 13, ал. 1, т. 3 exemption (EU/EEA regulated markets) per
-        symbol yourself and consult an accountant before filing.
+        (чл. 33, ал. 6, т. 4 ЗДДФЛ); FX conversion uses the official ECB/BNB rate for each
+        transaction date (чл. 10, ал. 3). Verify the чл. 13, ал. 1, т. 3 exemption (EU/EEA
+        regulated markets) per symbol yourself and consult an accountant before filing.
       </p>
     </div>
   );
@@ -96,7 +96,18 @@ function Report({ result, busy, onToggleExempt }) {
   const { report, exemptSymbols, instruments } = result;
   const a5 = report.annex5;
   const a8 = report.annex8;
-  const symbols = [...new Set(a5.taxableDisposals.map((r) => r.symbol))];
+  const inBGN = report.reportingCurrency === "BGN";
+
+  // The engine works in EUR; pre-2025 declarations were filed in BGN, so
+  // convert for display at the fixed changeover rate.
+  const fmt = (eur) => {
+    const v = inBGN ? eur * BGN_PER_EUR : eur;
+    const s = new Intl.NumberFormat("bg-BG", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(v ?? 0);
+    return `${s} ${inBGN ? "лв." : "€"}`;
+  };
 
   return (
     <>
@@ -109,16 +120,19 @@ function Report({ result, busy, onToggleExempt }) {
         <div className="summary-grid">
           <div className="metric">
             <div className="label">Capital gains tax (Прил. 5, код 508)</div>
-            <div className="value">{fmt(a5.taxDueBGN)} лв.</div>
+            <div className="value">{fmt(a5.taxDueEUR)}</div>
           </div>
           <div className="metric">
             <div className="label">Dividend tax due (Прил. 8)</div>
-            <div className="value">{fmt(a8.totals.taxDueBGN)} лв.</div>
+            <div className="value">{fmt(a8.totals.taxDueEUR)}</div>
           </div>
           <div className="metric total">
             <div className="label">Total tax due</div>
             <div className="value">
-              {fmt(report.totalTaxDueBGN)} лв. <small>({fmt(report.totalTaxDueEUR)} €)</small>
+              {fmt(report.totalTaxDueEUR)}{" "}
+              <small>
+                ({inBGN ? `${report.totalTaxDueEUR} €` : `${report.totalTaxDueBGN} лв.`})
+              </small>
             </div>
           </div>
         </div>
@@ -132,11 +146,11 @@ function Report({ result, busy, onToggleExempt }) {
         <h2>3. Приложение 5, Таблица 2 (код 508) — продажби на финансови активи</h2>
         <table>
           <tbody>
-            <tr><td className="left">Сума на печалбите</td><td>{fmt(a5.sumProfitsBGN)} лв.</td></tr>
-            <tr><td className="left">Сума на загубите</td><td>{fmt(a5.sumLossesBGN)} лв.</td></tr>
-            <tr><td className="left"><b>Облагаем доход (нетен резултат)</b></td><td><b>{fmt(a5.netResultBGN)} лв.</b></td></tr>
-            <tr><td className="left">Данък 10%</td><td>{fmt(a5.taxDueBGN)} лв.</td></tr>
-            <tr><td className="left">Необлагаем резултат (чл. 13 — регулиран пазар в ЕС/ЕИП)</td><td>{fmt(a5.exemptNetResultBGN)} лв.</td></tr>
+            <tr><td className="left">Сума на печалбите</td><td>{fmt(a5.sumProfitsEUR)}</td></tr>
+            <tr><td className="left">Сума на загубите</td><td>{fmt(a5.sumLossesEUR)}</td></tr>
+            <tr><td className="left"><b>Облагаем доход (нетен резултат)</b></td><td><b>{fmt(a5.netResultEUR)}</b></td></tr>
+            <tr><td className="left">Данък 10%</td><td>{fmt(a5.taxDueEUR)}</td></tr>
+            <tr><td className="left">Необлагаем резултат (чл. 13 — регулиран пазар в ЕС/ЕИП)</td><td>{fmt(a5.exemptNetResultEUR)}</td></tr>
           </tbody>
         </table>
 
@@ -147,9 +161,9 @@ function Report({ result, busy, onToggleExempt }) {
               <th className="left">Symbol</th>
               <th>Date</th>
               <th>Qty</th>
-              <th>Proceeds (BGN)</th>
-              <th>Cost (BGN)</th>
-              <th>Result (BGN)</th>
+              <th>Proceeds</th>
+              <th>Cost</th>
+              <th>Result</th>
               <th>Exempt (чл. 13)</th>
             </tr>
           </thead>
@@ -164,9 +178,9 @@ function Report({ result, busy, onToggleExempt }) {
                 </td>
                 <td>{r.date}</td>
                 <td>{r.quantityClosed}</td>
-                <td>{fmt(r.proceedsBGN)}</td>
-                <td>{fmt(r.costBGN)}</td>
-                <td className={r.resultBGN < 0 ? "neg" : "pos"}>{fmt(r.resultBGN)}</td>
+                <td>{fmt(r.proceedsEUR)}</td>
+                <td>{fmt(r.costEUR)}</td>
+                <td className={r.resultEUR < 0 ? "neg" : "pos"}>{fmt(r.resultEUR)}</td>
                 <td>
                   <input
                     type="checkbox"
@@ -179,7 +193,7 @@ function Report({ result, busy, onToggleExempt }) {
             ))}
           </tbody>
         </table>
-        {symbols.length === 0 && <p>No disposals in {report.taxYear}.</p>}
+        {a5.taxableDisposals.length === 0 && <p>No disposals in {report.taxYear}.</p>}
       </div>
 
       <div className="card">
@@ -190,9 +204,9 @@ function Report({ result, busy, onToggleExempt }) {
               <th className="left">Symbol</th>
               <th className="left">ISIN</th>
               <th>Country</th>
-              <th>Брутен дивидент (BGN)</th>
-              <th>Удържан данък (BGN)</th>
-              <th>Данък 5% (BGN)</th>
+              <th>Брутен дивидент</th>
+              <th>Удържан данък</th>
+              <th>Данък 5%</th>
               <th>Данъчен кредит</th>
               <th>Дължим</th>
             </tr>
@@ -203,21 +217,21 @@ function Report({ result, busy, onToggleExempt }) {
                 <td className="left">{d.symbol || "—"}</td>
                 <td className="left">{d.isin || "—"}</td>
                 <td>{d.country || "—"}</td>
-                <td>{fmt(d.grossBGN)}</td>
-                <td>{fmt(d.withheldBGN)}</td>
-                <td>{fmt(d.bgTax)}</td>
-                <td>{fmt(d.creditBGN)}</td>
-                <td>{fmt(d.taxDueBGN)}</td>
+                <td>{fmt(d.grossEUR)}</td>
+                <td>{fmt(d.withheldEUR)}</td>
+                <td>{fmt(d.bgTaxEUR)}</td>
+                <td>{fmt(d.creditEUR)}</td>
+                <td>{fmt(d.taxDueEUR)}</td>
               </tr>
             ))}
             <tr>
               <td className="left"><b>Total</b></td>
               <td /><td />
-              <td><b>{fmt(a8.totals.grossBGN)}</b></td>
-              <td><b>{fmt(a8.totals.withheldBGN)}</b></td>
-              <td><b>{fmt(a8.totals.bgTax)}</b></td>
-              <td><b>{fmt(a8.totals.creditBGN)}</b></td>
-              <td><b>{fmt(a8.totals.taxDueBGN)}</b></td>
+              <td><b>{fmt(a8.totals.grossEUR)}</b></td>
+              <td><b>{fmt(a8.totals.withheldEUR)}</b></td>
+              <td><b>{fmt(a8.totals.bgTaxEUR)}</b></td>
+              <td><b>{fmt(a8.totals.creditEUR)}</b></td>
+              <td><b>{fmt(a8.totals.taxDueEUR)}</b></td>
             </tr>
           </tbody>
         </table>
@@ -229,7 +243,7 @@ function Report({ result, busy, onToggleExempt }) {
             <tr>
               <th className="left">Symbol</th>
               <th>Quantity</th>
-              <th>Avg cost (BGN)</th>
+              <th>Avg cost</th>
             </tr>
           </thead>
           <tbody>
@@ -237,7 +251,7 @@ function Report({ result, busy, onToggleExempt }) {
               <tr key={i}>
                 <td className="left">{p.symbol}</td>
                 <td>{p.quantity}</td>
-                <td>{fmt(p.avgCostBGN)}</td>
+                <td>{fmt(p.avgCostEUR)}</td>
               </tr>
             ))}
           </tbody>

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import multer from "multer";
 import { parseActivityStatement } from "../services/ibkrParser.js";
-import { ensureRatesLoaded, getRateBGN } from "../services/bnbRates.js";
+import { ensureRatesLoaded, getRateEUR, BGN_PER_EUR } from "../services/rates.js";
 import { buildNapReport, suggestExemptSymbols } from "../services/napReport.js";
 import { saveReport, getReport, listReports } from "../store.js";
 
@@ -23,7 +23,7 @@ reportsRouter.post("/", upload.single("statement"), async (req, res) => {
 
     await ensureRatesLoaded();
     const exemptSymbols = suggestExemptSymbols(parsed.instruments);
-    const report = buildNapReport(parsed, { taxYear, exemptSymbols, getRateBGN });
+    const report = buildNapReport(parsed, { taxYear, exemptSymbols, getRateEUR });
 
     const record = await saveReport({
       taxYear,
@@ -67,7 +67,7 @@ reportsRouter.patch("/:id/exemptions", async (req, res) => {
     const report = buildNapReport(record.parsed, {
       taxYear: record.taxYear,
       exemptSymbols,
-      getRateBGN,
+      getRateEUR,
     });
     await saveReport({ ...record, exemptSymbols, report });
     res.json({ id: record._id, exemptSymbols, instruments: record.parsed.instruments, report });
@@ -81,24 +81,29 @@ reportsRouter.get("/:id/export.csv", async (req, res) => {
   const record = await getReport(req.params.id);
   if (!record) return res.status(404).json({ error: "Report not found" });
   const r = record.report;
+  // Figures are exported in the unit the declaration is filed in: EUR for
+  // income year 2025+ (filed after the euro changeover), BGN before that.
+  const unit = r.reportingCurrency;
+  const k = unit === "BGN" ? BGN_PER_EUR : 1;
+  const cv = (n) => (Math.round(n * k * 100) / 100).toFixed(2);
   const lines = [
-    `NAP annual tax declaration (чл. 50 ЗДДФЛ) — tax year ${r.taxYear}`,
+    `NAP annual tax declaration (чл. 50 ЗДДФЛ) — tax year ${r.taxYear} — amounts in ${unit}`,
     "",
-    "Annex 5 Table 2 (code 508),BGN",
-    `Sum of profits,${r.annex5.sumProfitsBGN}`,
-    `Sum of losses,${r.annex5.sumLossesBGN}`,
-    `Net taxable result,${r.annex5.netResultBGN}`,
-    `Tax base,${r.annex5.taxBaseBGN}`,
-    `Tax due (10%),${r.annex5.taxDueBGN}`,
-    `Exempt result (чл. 13 EU markets),${r.annex5.exemptNetResultBGN}`,
+    `Annex 5 Table 2 (code 508),${unit}`,
+    `Sum of profits,${cv(r.annex5.sumProfitsEUR)}`,
+    `Sum of losses,${cv(r.annex5.sumLossesEUR)}`,
+    `Net taxable result,${cv(r.annex5.netResultEUR)}`,
+    `Tax base,${cv(r.annex5.taxBaseEUR)}`,
+    `Tax due (10%),${cv(r.annex5.taxDueEUR)}`,
+    `Exempt result (чл. 13 EU markets),${cv(r.annex5.exemptNetResultEUR)}`,
     "",
-    "Annex 8 Part IV dividends,Symbol,ISIN,Country,Gross BGN,Withheld abroad BGN,BG tax 5% BGN,Credit BGN,Due BGN",
+    `Annex 8 Part IV dividends,Symbol,ISIN,Country,Gross ${unit},Withheld abroad ${unit},BG tax 5% ${unit},Credit ${unit},Due ${unit}`,
     ...r.annex8.dividends.map(
-      (d) => `,${d.symbol || ""},${d.isin || ""},${d.country || ""},${d.grossBGN},${d.withheldBGN},${d.bgTax},${d.creditBGN},${d.taxDueBGN}`,
+      (d) => `,${d.symbol || ""},${d.isin || ""},${d.country || ""},${cv(d.grossEUR)},${cv(d.withheldEUR)},${cv(d.bgTaxEUR)},${cv(d.creditEUR)},${cv(d.taxDueEUR)}`,
     ),
-    `Totals,,,,${r.annex8.totals.grossBGN},${r.annex8.totals.withheldBGN},${r.annex8.totals.bgTax},${r.annex8.totals.creditBGN},${r.annex8.totals.taxDueBGN}`,
+    `Totals,,,,${cv(r.annex8.totals.grossEUR)},${cv(r.annex8.totals.withheldEUR)},${cv(r.annex8.totals.bgTaxEUR)},${cv(r.annex8.totals.creditEUR)},${cv(r.annex8.totals.taxDueEUR)}`,
     "",
-    `Total tax due,${r.totalTaxDueBGN} BGN (${r.totalTaxDueEUR} EUR)`,
+    `Total tax due,${r.totalTaxDueEUR} EUR (${r.totalTaxDueBGN} BGN at the fixed rate ${BGN_PER_EUR})`,
   ];
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="nap-${r.taxYear}.csv"`);

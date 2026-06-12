@@ -1,13 +1,16 @@
 /**
- * BGN exchange rates per чл. 10, ал. 3 ЗДДФЛ (BNB rate on the income date).
+ * Exchange rates for чл. 10, ал. 3 ЗДДФЛ (official rate on the income date).
  *
- * The BNB daily fixings for non-EUR currencies are derived from the ECB euro
- * reference rates, so we use the ECB historical feed and compute
- *   BGN per unit of CCY = 1.95583 / (CCY per EUR).
- * EUR itself is the fixed peg 1.95583; BGN is 1.
+ * Bulgaria adopted the euro on 1 January 2026, so the engine works in EUR:
+ *  - EUR is the base currency (rate 1).
+ *  - BGN is a defunct currency fixed forever at 1.95583 BGN = 1 EUR.
+ *  - Everything else uses the ECB euro reference rate for the date
+ *    (which is also what the BNB fixing was derived from pre-changeover,
+ *    so pre-2026 conversions are identical to the old BGN route).
  *
- * Rates are cached on disk. Manual overrides can be placed in
- * server/data/manual-rates.json: { "USD": { "2025-03-14": 1.7945 } }.
+ * Rates are cached on disk. Manual overrides (EUR per 1 unit of currency)
+ * can be placed in server/data/manual-rates.json:
+ *   { "USD": { "2025-03-14": 0.9276 } }
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -18,10 +21,12 @@ const DATA_DIR = path.join(__dirname, "..", "..", "data");
 const CACHE_FILE = path.join(DATA_DIR, "eurofxref-hist.csv");
 const MANUAL_FILE = path.join(DATA_DIR, "manual-rates.json");
 const ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.csv";
-const EUR_BGN = 1.95583;
 const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-let table = null; // currency -> Map(date -> eur rate)
+/** Fixed BGN→EUR conversion rate (Закон за въвеждане на еврото). */
+export const BGN_PER_EUR = 1.95583;
+
+let table = null; // currency -> Map(date -> units of CCY per EUR)
 let manual = null;
 
 function parseEcbCsv(text) {
@@ -52,7 +57,7 @@ function loadManual() {
   return manual;
 }
 
-/** Download (or reuse cached) ECB rates. Call once before using getRateBGN. */
+/** Download (or reuse cached) ECB rates. Call once before using getRateEUR. */
 export async function ensureRatesLoaded() {
   if (table) return;
   let csv = null;
@@ -80,7 +85,7 @@ export async function ensureRatesLoaded() {
           return;
         }
         throw new Error(
-          `Could not download ECB/BNB exchange rates (${err.message}). ` +
+          `Could not download ECB exchange rates (${err.message}). ` +
             `Either allow network access to ecb.europa.eu or provide rates in data/manual-rates.json.`,
         );
       }
@@ -90,17 +95,15 @@ export async function ensureRatesLoaded() {
 }
 
 /**
- * BGN per one unit of `currency` valid for `dateISO` (walks back up to
- * 10 calendar days to the previous BNB business day).
+ * EUR per one unit of `currency` valid for `dateISO` (walks back up to
+ * 10 calendar days to the previous ECB business day).
  */
-export function getRateBGN(currency, dateISO) {
+export function getRateEUR(currency, dateISO) {
   const ccy = String(currency || "").toUpperCase();
-  if (ccy === "BGN") return 1;
-  if (ccy === "EUR") return EUR_BGN;
+  if (ccy === "EUR") return 1;
+  if (ccy === "BGN") return 1 / BGN_PER_EUR;
 
   const overrides = loadManual()[ccy];
-  if (overrides && overrides[dateISO] !== undefined) return overrides[dateISO];
-
   if (!table) throw new Error("Rates not loaded — call ensureRatesLoaded() first");
   const series = table[ccy];
 
@@ -108,11 +111,11 @@ export function getRateBGN(currency, dateISO) {
   for (let i = 0; i <= 10; i++) {
     const key = new Date(d.getTime() - i * 86400000).toISOString().slice(0, 10);
     if (overrides && overrides[key] !== undefined) return overrides[key];
-    const eurRate = series && series.get(key);
-    if (eurRate) return EUR_BGN / eurRate;
+    const perEur = series && series.get(key);
+    if (perEur) return 1 / perEur;
   }
   throw new Error(
-    `No BGN rate for ${ccy} on or before ${dateISO} — add one to data/manual-rates.json`,
+    `No EUR rate for ${ccy} on or before ${dateISO} — add one to data/manual-rates.json`,
   );
 }
 

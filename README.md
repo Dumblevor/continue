@@ -16,14 +16,15 @@ numbers you need for the Bulgarian annual tax return (годишна данъч�
   US dividends with 10% treaty withholding owe nothing extra).
 - **Open foreign positions** at the broker, for the Annex 8 disclosure.
 
-Every cash flow is converted to BGN at the **BNB rate for its own date**
-(чл. 10, ал. 3). BNB's non-EUR fixings are derived from the ECB euro reference
-rate, so the app uses the ECB historical feed and computes
-`BGN = 1.95583 / (CCY per EUR)`; EUR is the fixed peg. Offline? Put rates in
-`server/data/manual-rates.json`: `{ "USD": { "2025-03-14": 1.7945 } }`.
-
-> **From tax year 2026** Bulgaria uses the euro — the app shows the EUR
-> equivalent (BGN / 1.95583) and reminds you which unit to file in.
+**Bulgaria adopted the euro on 1 January 2026**, so the engine works in EUR.
+Every cash flow is converted at the **official rate for its own date**
+(чл. 10, ал. 3) using the ECB euro reference feed — for pre-changeover dates
+this is exactly the old BNB fixing divided by the fixed rate 1.95583, so
+history is unchanged. Declarations filed from 2026 onwards (income year 2025
+and later) are produced in **EUR**; older tax years are converted to **BGN**
+at the fixed rate automatically. Offline? Put EUR-per-unit rates in
+`server/data/manual-rates.json`: `{ "USD": { "2025-03-14": 0.9276 } }`
+(see `manual-rates.example.json`).
 
 ## Stack
 
