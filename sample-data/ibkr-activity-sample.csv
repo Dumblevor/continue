@@ -1,0 +1,25 @@
+Statement,Header,Field Name,Field Value
+Statement,Data,BrokerName,Interactive Brokers
+Statement,Data,Title,Activity Statement
+Statement,Data,Period,"January 1, 2025 - December 31, 2025"
+Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,C. Price,Proceeds,Comm/Fee,Basis,Realized P/L,MTM P/L,Code
+Trades,Data,Order,Stocks,USD,AAPL,"2025-01-10, 09:31:02",10,180,180.5,-1800,-1,1801,0,5,O
+Trades,Data,Order,Stocks,USD,AAPL,"2025-03-05, 10:15:44",10,200,200.1,-2000,-1,2001,0,1,O
+Trades,Data,Order,Stocks,USD,AAPL,"2025-09-18, 14:02:11",-15,220,219.8,3300,-1.5,-2851.5,447,-3,C
+Trades,Data,Order,Stocks,USD,TSLA,"2025-02-03, 11:00:00",5,250,251,-1250,-1,1251,0,5,O
+Trades,Data,Order,Stocks,USD,TSLA,"2025-06-20, 12:30:00",-5,210,209.5,1050,-1,-1251,-202,-2.5,C
+Trades,Data,Order,Stocks,EUR,VWCE,"2025-04-07, 09:05:00",20,110,110.2,-2200,-3,2203,0,4,O
+Trades,Data,Order,Stocks,EUR,VWCE,"2025-11-12, 15:45:00",-8,125,124.9,1000,-3,-881.2,115.8,-0.8,C
+Trades,Data,SubTotal,Stocks,USD,,,0,,,300,-5.5,,245,5.5,
+Dividends,Header,Currency,Date,Description,Amount
+Dividends,Data,USD,2025-05-15,AAPL(US0378331005) Cash Dividend USD 0.25 per Share (Ordinary Dividend),5
+Dividends,Data,USD,2025-08-14,AAPL(US0378331005) Cash Dividend USD 0.26 per Share (Ordinary Dividend),5.2
+Dividends,Data,Total,,,10.2
+Withholding Tax,Header,Currency,Date,Description,Amount,Code
+Withholding Tax,Data,USD,2025-05-15,AAPL(US0378331005) Cash Dividend USD 0.25 per Share - US Tax,-0.5,
+Withholding Tax,Data,USD,2025-08-14,AAPL(US0378331005) Cash Dividend USD 0.26 per Share - US Tax,-0.52,
+Withholding Tax,Data,Total,,,-1.02,
+Financial Instrument Information,Header,Asset Category,Symbol,Description,Conid,Security ID,Listing Exch,Multiplier,Type,Code
+Financial Instrument Information,Data,Stocks,AAPL,APPLE INC,265598,US0378331005,NASDAQ,1,COMMON,
+Financial Instrument Information,Data,Stocks,TSLA,TESLA INC,76792991,US88160R1014,NASDAQ,1,COMMON,
+Financial Instrument Information,Data,Stocks,VWCE,VANG FTSE AW USDA,353099324,IE00BK5BQT80,IBIS2,1,ETF,

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+server/data/eurofxref-hist.csv
+server/data/manual-rates.json
+.env
+*.log
